@@ -1,0 +1,73 @@
+install.packages(tidyverse)
+install.packages("nflfastR")
+install.packages("ggplot2")
+install.packages("ggimage")
+install.packages("dplyr")
+
+library(dplyr)
+library(ggplot2)
+library(ggimage)
+library(nflfastR)
+
+pbp <- load_pbp(2024:2025)
+
+#filter only passing plays from 2025 season (not just week 1 despite the name)
+Week_1_passing <- pbp %>%
+  filter(pass ==1) %>% 
+  filter(season == 2025)
+
+#New dataframe collecting targets, yac, expected yac. At least 5 targets
+Receiver_data <- Week_1_passing %>%
+    group_by(receiver, posteam) %>%
+  summarise(
+    targets = n(),
+    avg_yac = mean(yards_after_catch, na.rm = TRUE),
+    total_yac = sum(yards_after_catch, na.rm = TRUE),
+    avg_xyac = mean(xyac_mean_yardage, na.rm = TRUE),
+    receiver_jersey_number = first(receiver_jersey_number),
+    .groups = "drop" 
+    ) %>%
+  filter(targets >= 5)
+  
+#Create yac/xyac stat
+Receiver_data <- Receiver_data %>%  
+  mutate(avg_yac_over_expected = round(avg_yac - avg_xyac, 1)) %>%
+  arrange(desc(avg_yac_over_expected)) %>%
+  select(posteam, receiver, receiver_jersey_number, avg_yac_over_expected)
+
+
+#gather top 10 in chart
+top_10 <- Receiver_data %>%
+  arrange(desc(avg_yac_over_expected)) %>%
+  slice_head(n = 10)
+
+
+
+install.packages("nflplotR")
+library(nflplotR)
+
+#graph horizontal bar chart
+ggplot(top_10, aes(x = avg_yac_over_expected, 
+                   y = reorder(receiver, avg_yac_over_expected),
+                   fill = posteam )) +
+  geom_col() +
+  scale_fill_nfl()+
+  
+  geom_text(aes(label = round(avg_yac_over_expected, 1)),
+            hjust = -0.4,
+            color = "#200",
+            size = 3 ,
+            fontface = "bold"
+                ) +
+
+  labs(title = "Week 1 Yards over Expected YAC Leaders",
+       x = " ",
+       y = " ",
+       caption = "@jmanaltyics | nflfastR"
+       ) +
+theme_nothing() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14), 
+    plot.caption = element_text(hjust = 0.99, vjust = 3.8 , size = 9)                    
+  )
+
